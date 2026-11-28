@@ -111,6 +111,11 @@ pipeline {
           // [app] = Docker Compose (site.yml), [k3s] = Kubernetes (k3s.yml).
           sh '''
             set -eu
+            # An unreadable inventory makes Ansible skip every host and still "succeed".
+            if ! test -r "$DEPLOY_INVENTORY"; then
+              echo "Jenkins cannot read $DEPLOY_INVENTORY (file permissions); nothing was deployed." >&2
+              exit 1
+            fi
             cd ansible
             playbook=site.yml
             if grep -q '^\\[k3s\\]' "$DEPLOY_INVENTORY"; then playbook=k3s.yml; fi
@@ -123,6 +128,7 @@ pipeline {
         sh '''
           set -eu
           host=$(grep -o 'ansible_host=[0-9.]*' "$DEPLOY_INVENTORY" | cut -d= -f2)
+          test -n "$host"
           for path in / /api/search/health /api/order/health; do
             # A few short retries absorb a container that is still settling after a restart.
             code=000
