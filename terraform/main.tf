@@ -1,7 +1,7 @@
 # One public EC2 server that runs the whole stack with Docker Compose.
 # Ansible (../ansible) installs Docker on it and deploys the images from Docker Hub.
-# Deliberately small for a course budget: no NAT gateway, load balancer or RDS yet;
-# those come with the Kubernetes phase.
+# Deliberately small for a course budget: no NAT gateway. A load balancer (load_balancer.tf)
+# and a managed database (database.tf) can be switched on with variables.
 
 data "aws_availability_zones" "available" {
   state = "available"
@@ -176,9 +176,11 @@ resource "aws_eip" "app" {
 
 resource "local_file" "ansible_inventory" {
   filename        = "${path.module}/../ansible/inventory/hosts.ini"
-  file_permission = "0644"
+  file_permission = "0600" # may contain the RDS password (database.tf)
   content = templatefile("${path.module}/templates/hosts.ini.tftpl", {
-    public_ip = aws_eip.app.public_ip
-    group     = var.deploy_mode == "k3s" ? "k3s" : "app"
+    public_ip   = aws_eip.app.public_ip
+    group       = var.deploy_mode == "k3s" ? "k3s" : "app"
+    db_host     = var.enable_database ? aws_db_instance.main[0].address : ""
+    db_password = var.enable_database ? random_password.db[0].result : ""
   })
 }

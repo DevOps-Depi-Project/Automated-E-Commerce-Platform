@@ -148,7 +148,7 @@ The project brief asks for a multi-service platform (**web, database, payment, s
 | 4. Ansible scripts for server/configuration setup | Done: `ansible/` installs Docker and deploys the stack on EC2 |
 | 5. Prometheus dashboards for service monitoring | Done: Prometheus scrapes every service, Grafana dashboard and alert rules provisioned as code (`monitoring/`) |
 | 6. Nginx reverse proxy for routing | Done: `frontend/nginx.conf` routes `/api/<service>/` |
-| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | In progress: `terraform/` creates the VPC, security group and EC2 server; RDS, S3 and ELB come with the Kubernetes phase |
+| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | Done: `terraform/` creates the VPC and EC2 server; state in S3 (`terraform/bootstrap`); optional ELB (`load_balancer.tf`) and RDS (`database.tf`), tested on AWS — see [17.2](#load-balancer-elb-and-managed-database-rds) |
 | 8. Automated rollback strategies | Done: Ansible rolls back automatically on failed deploys (Compose and k3s); Kubernetes rolling updates and `rollout undo` |
 | 9. Git repository for code and scripts | Done |
 
@@ -643,7 +643,7 @@ All three tools run in a toolbox container (`infra/`), so nothing has to be inst
 
 **One-time preparation**
 
-1. In the AWS console: create an IAM user for deployments with the `AmazonEC2FullAccess` policy and an access key (do not use the root account). Also create a monthly cost budget with an e-mail alert (Billing → Budgets).
+1. In the AWS console: create an IAM user for deployments with the `AmazonEC2FullAccess` (EC2 and load balancers), `AmazonS3FullAccess` (Terraform state) and `AmazonRDSFullAccess` (optional database) policies and an access key (do not use the root account). Also create a monthly cost budget with an e-mail alert (Billing → Budgets).
 2. Build the toolbox and store the access key in your local AWS profile (`~/.aws`, never in the repository):
 
    ```bash
@@ -658,10 +658,17 @@ All three tools run in a toolbox container (`infra/`), so nothing has to be inst
    docker compose -f infra/docker-compose.yml run --rm infra ssh-keygen -t ed25519 -N "" -C depi-ecommerce -f /keys/depi-ecommerce
    ```
 
+4. Create the S3 bucket for the Terraform state (once per AWS account; see [Terraform state in S3](#terraform-state-in-s3)):
+
+   ```bash
+   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap init
+   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap apply
+   ```
+
 **Create the server and deploy**
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform init
+docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform init -backend-config=backend.hcl
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform plan -out=tfplan
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply tfplan
 docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook site.yml -e image_tag=<commit>
@@ -686,7 +693,32 @@ The server costs money while it exists (t3.small, 20 GB disk and public IP: roug
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform destroy
 ```
 
-Terraform state (`terraform/terraform.tfstate`) is local and ignored by Git; for team use it should move to an S3 backend.
+#### Terraform state in S3
+
+Terraform remembers what it created in a *state* file. Kept only on one laptop, that file is lost with the laptop and cannot be shared, so the state lives in S3:
+
+- [`terraform/bootstrap/`](terraform/bootstrap/) creates the bucket `depi-ecommerce-tfstate-<account-id>` with versioning (every state change keeps the previous version for 90 days), AES-256 encryption and all public access blocked. It also writes `terraform/backend.hcl` (ignored by Git).
+- The main configuration declares `backend "s3" {}` and reads the bucket name from `backend.hcl` at `terraform init`. `use_lockfile = true` makes Terraform hold a lock object in the bucket during `plan`/`apply`, so two runs cannot change the infrastructure at the same time (no DynamoDB table needed since Terraform 1.10).
+- The bootstrap keeps its own small state locally (the bucket cannot store the state of its own creation). `terraform destroy` of the application never deletes the bucket; it costs well under one cent per month.
+
+#### Load balancer (ELB) and managed database (RDS)
+
+Both are optional and switched on with a variable, so the default deployment stays one small server. Each lives in its own file, and every resource in it uses `count = 0 or 1`:
+
+| Switch | File | What Terraform creates |
+| --- | --- | --- |
+| `enable_load_balancer = true` | [`terraform/load_balancer.tf`](terraform/load_balancer.tf) | Application Load Balancer with an HTTP listener, a target group that health-checks `/` every 15 s, a second public subnet (AWS requires two availability zones) and a security group. Output: `load_balancer_url`. |
+| `enable_database = true` | [`terraform/database.tf`](terraform/database.tf) | RDS PostgreSQL 16 (`db.t4g.micro`, 20 GB encrypted, daily backup) in two private subnets without internet access, a security group that accepts port 5432 only from the application server, and a random password. Output: `database_endpoint`. |
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply -var deploy_mode=compose -var enable_load_balancer=true -var enable_database=true
+```
+
+With the database switched on, Terraform writes its address and password into the (Git-ignored) Ansible inventory. Ansible puts them into `release.env` on the server, and Docker Compose builds each service's `DATABASE_URL` from `POSTGRES_HOST` (default: the `postgres` container), so the services use RDS over TLS. Every service creates its own schema on start-up, so a fresh RDS database needs no manual setup. The RDS database is used by the Docker Compose deployment; the k3s deployment keeps its PostgreSQL StatefulSet.
+
+Each switch adds roughly 2 US cents per hour; creating RDS takes about 5–10 minutes. `terraform destroy` removes them together with the server.
+
+Tested on AWS (eu-north-1): `terraform apply` with both switches created 29 resources (load balancer about 3 minutes, RDS about 8 minutes) and `ansible-playbook site.yml` deployed the stack. Through the load balancer URL the storefront and every API answered `200`, and the target was `healthy`. On the server, every service's `DATABASE_URL` pointed at the RDS endpoint; the eight schemas (`auth`, `carts`, `inventory`, `orders`, `payments`, `products`, `search`, `public`) existed in RDS while the local PostgreSQL container stayed empty, and a customer registered through the load balancer appeared in RDS.
 
 ### 17.3 Kubernetes
 

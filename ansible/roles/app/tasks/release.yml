@@ -5,7 +5,8 @@
   ansible.builtin.template:
     src: release.env.j2
     dest: "{{ app_dir }}/release.env"
-    mode: "0640"
+    mode: "0600" # holds the RDS password when a managed database is used
+  no_log: "{{ db_host | default('') | length > 0 }}"
 
 - name: "Pull images {{ dockerhub_user }}/ecommerce-*:{{ release_tag }}"
   ansible.builtin.command:

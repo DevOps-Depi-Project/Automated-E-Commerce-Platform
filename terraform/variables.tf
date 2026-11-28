@@ -34,6 +34,36 @@ variable "public_subnet_cidr" {
   default     = "10.20.1.0/24"
 }
 
+variable "public_subnet_b_cidr" {
+  description = "Second public subnet (another availability zone), created for the load balancer."
+  type        = string
+  default     = "10.20.2.0/24"
+}
+
+variable "private_subnet_cidrs" {
+  description = "Two private subnets (two availability zones), created for the RDS database."
+  type        = list(string)
+  default     = ["10.20.11.0/24", "10.20.12.0/24"]
+}
+
+variable "enable_load_balancer" {
+  description = "Put an Application Load Balancer (ELB) in front of the server (load_balancer.tf)."
+  type        = bool
+  default     = false
+}
+
+variable "enable_database" {
+  description = "Create a managed PostgreSQL database (RDS) and let the Compose deployment use it (database.tf)."
+  type        = bool
+  default     = false
+}
+
+variable "db_instance_class" {
+  description = "RDS size. db.t4g.micro (2 vCPU, 1 GiB) is free-tier eligible."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
 variable "ssh_public_key_path" {
   description = "Public key installed on the server for SSH/Ansible. Create it with ssh-keygen (see README)."
   type        = string
