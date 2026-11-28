@@ -643,7 +643,7 @@ All three tools run in a toolbox container (`infra/`), so nothing has to be inst
 
 **One-time preparation**
 
-1. In the AWS console: create an IAM user for deployments with the `AmazonEC2FullAccess` policy and an access key (do not use the root account). Also create a monthly cost budget with an e-mail alert (Billing → Budgets).
+1. In the AWS console: create an IAM user for deployments with the `AmazonEC2FullAccess` (EC2 and load balancers), `AmazonS3FullAccess` (Terraform state) and `AmazonRDSFullAccess` (optional database) policies and an access key (do not use the root account). Also create a monthly cost budget with an e-mail alert (Billing → Budgets).
 2. Build the toolbox and store the access key in your local AWS profile (`~/.aws`, never in the repository):
 
    ```bash
@@ -658,10 +658,17 @@ All three tools run in a toolbox container (`infra/`), so nothing has to be inst
    docker compose -f infra/docker-compose.yml run --rm infra ssh-keygen -t ed25519 -N "" -C depi-ecommerce -f /keys/depi-ecommerce
    ```
 
+4. Create the S3 bucket for the Terraform state (once per AWS account; see [Terraform state in S3](#terraform-state-in-s3)):
+
+   ```bash
+   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap init
+   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap apply
+   ```
+
 **Create the server and deploy**
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform init
+docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform init -backend-config=backend.hcl
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform plan -out=tfplan
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply tfplan
 docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook site.yml -e image_tag=<commit>
@@ -686,7 +693,13 @@ The server costs money while it exists (t3.small, 20 GB disk and public IP: roug
 docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform destroy
 ```
 
-Terraform state (`terraform/terraform.tfstate`) is local and ignored by Git; for team use it should move to an S3 backend.
+#### Terraform state in S3
+
+Terraform remembers what it created in a *state* file. Kept only on one laptop, that file is lost with the laptop and cannot be shared, so the state lives in S3:
+
+- [`terraform/bootstrap/`](terraform/bootstrap/) creates the bucket `depi-ecommerce-tfstate-<account-id>` with versioning (every state change keeps the previous version for 90 days), AES-256 encryption and all public access blocked. It also writes `terraform/backend.hcl` (ignored by Git).
+- The main configuration declares `backend "s3" {}` and reads the bucket name from `backend.hcl` at `terraform init`. `use_lockfile = true` makes Terraform hold a lock object in the bucket during `plan`/`apply`, so two runs cannot change the infrastructure at the same time (no DynamoDB table needed since Terraform 1.10).
+- The bootstrap keeps its own small state locally (the bucket cannot store the state of its own creation). `terraform destroy` of the application never deletes the bucket; it costs well under one cent per month.
 
 ### 17.3 Kubernetes
 

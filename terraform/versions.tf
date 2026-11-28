@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.10"
 
   required_providers {
     aws = {
@@ -16,8 +16,12 @@ terraform {
     }
   }
 
-  # State is local (terraform/terraform.tfstate, ignored by Git) while one person deploys.
-  # For a team, move it to an S3 backend with locking so everyone shares one state.
+  # State lives in an encrypted, versioned S3 bucket created by ./bootstrap, so it survives
+  # the loss of this machine and anyone with the AWS credentials works on the same state.
+  # use_lockfile (in backend.hcl) stops two "terraform apply" runs from overlapping.
+  # The bucket name is account-specific, so it comes from backend.hcl (written by bootstrap):
+  #   terraform init -backend-config=backend.hcl
+  backend "s3" {}
 }
 
 provider "aws" {
