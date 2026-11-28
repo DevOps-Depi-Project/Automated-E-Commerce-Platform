@@ -148,7 +148,7 @@ The project brief asks for a multi-service platform (**web, database, payment, s
 | 4. Ansible scripts for server/configuration setup | Done: `ansible/` installs Docker and deploys the stack on EC2 |
 | 5. Prometheus dashboards for service monitoring | Done: Prometheus scrapes every service, Grafana dashboard and alert rules provisioned as code (`monitoring/`) |
 | 6. Nginx reverse proxy for routing | Done: `frontend/nginx.conf` routes `/api/<service>/` |
-| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | In progress: `terraform/` creates the VPC, security group and EC2 server; RDS, S3 and ELB come with the Kubernetes phase |
+| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | Code ready, AWS test pending: `terraform/` creates the VPC and EC2 server; state in S3 (`terraform/bootstrap`); optional ELB (`load_balancer.tf`) and RDS (`database.tf`) — see [17.2](#load-balancer-elb-and-managed-database-rds) |
 | 8. Automated rollback strategies | Done: Ansible rolls back automatically on failed deploys (Compose and k3s); Kubernetes rolling updates and `rollout undo` |
 | 9. Git repository for code and scripts | Done |
 
@@ -700,6 +700,23 @@ Terraform remembers what it created in a *state* file. Kept only on one laptop, 
 - [`terraform/bootstrap/`](terraform/bootstrap/) creates the bucket `depi-ecommerce-tfstate-<account-id>` with versioning (every state change keeps the previous version for 90 days), AES-256 encryption and all public access blocked. It also writes `terraform/backend.hcl` (ignored by Git).
 - The main configuration declares `backend "s3" {}` and reads the bucket name from `backend.hcl` at `terraform init`. `use_lockfile = true` makes Terraform hold a lock object in the bucket during `plan`/`apply`, so two runs cannot change the infrastructure at the same time (no DynamoDB table needed since Terraform 1.10).
 - The bootstrap keeps its own small state locally (the bucket cannot store the state of its own creation). `terraform destroy` of the application never deletes the bucket; it costs well under one cent per month.
+
+#### Load balancer (ELB) and managed database (RDS)
+
+Both are optional and switched on with a variable, so the default deployment stays one small server. Each lives in its own file, and every resource in it uses `count = 0 or 1`:
+
+| Switch | File | What Terraform creates |
+| --- | --- | --- |
+| `enable_load_balancer = true` | [`terraform/load_balancer.tf`](terraform/load_balancer.tf) | Application Load Balancer with an HTTP listener, a target group that health-checks `/` every 15 s, a second public subnet (AWS requires two availability zones) and a security group. Output: `load_balancer_url`. |
+| `enable_database = true` | [`terraform/database.tf`](terraform/database.tf) | RDS PostgreSQL 16 (`db.t4g.micro`, 20 GB encrypted, daily backup) in two private subnets without internet access, a security group that accepts port 5432 only from the application server, and a random password. Output: `database_endpoint`. |
+
+```bash
+docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply -var deploy_mode=compose -var enable_load_balancer=true -var enable_database=true
+```
+
+With the database switched on, Terraform writes its address and password into the (Git-ignored) Ansible inventory. Ansible puts them into `release.env` on the server, and Docker Compose builds each service's `DATABASE_URL` from `POSTGRES_HOST` (default: the `postgres` container), so the services use RDS over TLS. Every service creates its own schema on start-up, so a fresh RDS database needs no manual setup. The RDS database is used by the Docker Compose deployment; the k3s deployment keeps its PostgreSQL StatefulSet.
+
+Each switch adds roughly 2 US cents per hour; creating RDS takes about 5–10 minutes. `terraform destroy` removes them together with the server.
 
 ### 17.3 Kubernetes
 

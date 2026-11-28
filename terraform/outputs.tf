@@ -27,6 +27,16 @@ output "ami" {
   value       = data.aws_ami.ubuntu.name
 }
 
+output "load_balancer_url" {
+  description = "Storefront through the load balancer (enable_load_balancer = true)."
+  value       = var.enable_load_balancer ? "http://${aws_lb.app[0].dns_name}" : null
+}
+
+output "database_endpoint" {
+  description = "RDS address used by the services (enable_database = true)."
+  value       = var.enable_database ? aws_db_instance.main[0].address : null
+}
+
 output "deploy_mode" {
   description = "compose or k3s; decides which Ansible playbook (and Jenkins deploy) applies."
   value       = var.deploy_mode
