@@ -1,8 +1,8 @@
 # Automated E-Commerce Deployment Platform
 
-An automated DevOps platform built around a containerized e-commerce application. The project demonstrates an eight-service microservices application (web, database, payment and search included) and provides a foundation for automating builds, deployments, infrastructure management, monitoring, scaling, and recovery using modern DevOps tools.
+An automated DevOps platform built around a containerized e-commerce application. An eight-service microservices application (web, database, payment and search included) is tested, built, published and deployed automatically, runs on AWS with Docker Compose or Kubernetes, and is monitored with Prometheus and Grafana.
 
-> **Implementation status:** The current application includes eight business services, an Nginx reverse proxy, and a Docker Compose environment. Kubernetes, Jenkins, Terraform, Ansible, AWS infrastructure, Prometheus, and Grafana are part of the broader project plan and should be marked complete only after they are implemented and tested. Payment currently uses a mock/simulation flow; no real card payments are processed.
+> **Implementation status:** all course requirements are implemented and tested (see the [checklist](#41-course-requirements-checklist)). The AWS resources are created for a session and destroyed afterwards to control cost, so no public site is permanently online. Payment uses a mock/simulation flow; no real card payments are processed.
 
 ---
 
@@ -14,7 +14,7 @@ An automated DevOps platform built around a containerized e-commerce application
 
 The project aims to automate the deployment and operation of a multi-service e-commerce application while minimizing downtime and improving scalability, availability, and reliability.
 
-The planned platform integrates containerization, continuous integration and continuous deployment (CI/CD), container orchestration, infrastructure as code, configuration management, monitoring, and automated rollback mechanisms.
+The platform integrates containerization, continuous integration and continuous deployment (CI/CD), container orchestration, infrastructure as code, configuration management, monitoring, and automated rollback mechanisms.
 
 ### Main Objectives
 
@@ -48,22 +48,22 @@ The application uses PostgreSQL as its database server, with separate schemas fo
 
 ### 3.2 DevOps and Infrastructure Components
 
-The broader proposed deployment platform includes:
+The deployment platform includes:
 
 1. **Docker:** Packages application services into containers.
 2. **Jenkins:** Automates testing, image building, and deployment.
 3. **Kubernetes:** Manages containers, service discovery, health checks, and scaling.
 4. **Ansible:** Automates server preparation and configuration.
 5. **Terraform:** Provisions cloud infrastructure on AWS.
-6. **Nginx:** Serves the frontend and acts as the reverse proxy that routes `/api/...` requests to the services (implemented).
+6. **Nginx:** Serves the frontend and acts as the reverse proxy that routes `/api/...` requests to the services.
 7. **Prometheus:** Collects metrics from the application and infrastructure.
 8. **Grafana:** Visualizes metrics through monitoring dashboards.
 9. **Amazon EC2:** Provides compute infrastructure.
-10. **Amazon RDS:** Provides a managed relational database, if selected for cloud deployment.
-11. **Amazon S3:** Stores static assets and other application files, if required.
-12. **AWS Elastic Load Balancing:** Distributes incoming traffic across application instances.
+10. **Amazon RDS:** Provides an optional managed PostgreSQL database.
+11. **Amazon S3:** Stores the Terraform state (encrypted and versioned).
+12. **AWS Elastic Load Balancing:** Optional load balancer that health-checks the server and forwards traffic to it.
 
-Apart from Docker and Nginx, these are planned platform components; their presence in this description does not by itself mean they have already been deployed.
+How each component was implemented and tested is described in sections 12 to 17.
 
 ### 3.3 Application Architecture Diagram
 
@@ -124,14 +124,14 @@ Nginx removes the `/api/<service>` prefix before forwarding, so `GET /api/search
 | PostgreSQL | Relational database | In use |
 | JWT | Authentication and authorization | In use |
 | Mock Payment | Academic payment simulation | In use |
-| Jenkins | CI/CD automation | Planned |
+| Jenkins | CI/CD automation | In use (`Jenkinsfile`, Jenkins as code in `jenkins/`) |
 | Kubernetes | Container orchestration and scaling | In use (k3s on AWS; manifests in `kubernetes/`) |
-| Ansible | Configuration management | Planned |
-| Terraform | Infrastructure provisioning | Planned |
-| AWS EC2 | Compute infrastructure | Planned |
-| AWS RDS | Managed relational database | Planned |
-| AWS S3 | Object and asset storage | Planned / if required |
-| AWS ELB | Load balancing | Planned |
+| Ansible | Configuration management and deployment | In use (`ansible/`) |
+| Terraform | Infrastructure provisioning | In use (`terraform/`) |
+| AWS EC2 | Compute infrastructure | In use |
+| AWS RDS | Managed relational database | Optional (`enable_database`), tested |
+| AWS S3 | Terraform state storage | In use |
+| AWS ELB | Load balancing | Optional (`enable_load_balancer`), tested |
 | Prometheus | Metrics collection and alerting | In use (local, profile `monitoring`) |
 | Grafana | Monitoring dashboards | In use (local, profile `monitoring`) |
 
@@ -147,7 +147,7 @@ The project brief asks for a multi-service platform (**web, database, payment, s
 | 3. Kubernetes deployment with auto-scaling | Done: k3s on AWS (`ansible/k3s.yml`), probes, zero-downtime rolling updates, HPA tested under load (1 → 4 pods) |
 | 4. Ansible scripts for server/configuration setup | Done: `ansible/` installs Docker and deploys the stack on EC2 |
 | 5. Prometheus dashboards for service monitoring | Done: Prometheus scrapes every service, Grafana dashboard and alert rules provisioned as code (`monitoring/`) |
-| 6. Nginx reverse proxy for routing | Done: `frontend/nginx.conf` routes `/api/<service>/` |
+| 6. Nginx reverse proxy for routing | Done: `frontend/nginx.conf.template` routes `/api/<service>/` |
 | 7. Terraform scripts for AWS EC2, RDS, S3, ELB | Done: `terraform/` creates the VPC and EC2 server; state in S3 (`terraform/bootstrap`); optional ELB (`load_balancer.tf`) and RDS (`database.tf`), tested on AWS — see [17.2](#load-balancer-elb-and-managed-database-rds) |
 | 8. Automated rollback strategies | Done: Ansible rolls back automatically on failed deploys (Compose and k3s); Kubernetes rolling updates and `rollout undo` |
 | 9. Git repository for code and scripts | Done |
@@ -529,7 +529,7 @@ The repository is organized by service and supporting documentation. The exact s
 
 ```text
 Automated-E-Commerce-Platform/
-├── frontend/                 # index.html + nginx.conf (reverse proxy)
+├── frontend/                 # index.html + nginx.conf.template (reverse proxy)
 ├── authentication-service/
 ├── product-service/
 ├── order-service/
@@ -537,49 +537,24 @@ Automated-E-Commerce-Platform/
 ├── inventory-service/
 ├── payment-service/
 ├── search-service/
-├── docs/
-│   ├── architecture/
-│   ├── api-contracts/
-│   ├── implementation-roadmap.md
-│   └── original-project-proposal.md
-├── kubernetes/               # Kustomize manifests (base + overlays), HPA, metrics-server addon
+├── docker-compose.yml        # the whole stack (profile "monitoring": Prometheus + Grafana)
+├── Jenkinsfile               # CI/CD pipeline
+├── jenkins/                  # local Jenkins as code (Dockerfile, plugins, JCasC)
+├── infra/                    # toolbox container with Terraform, AWS CLI and Ansible
+├── terraform/                # AWS infrastructure; bootstrap/ creates the S3 state bucket
+├── ansible/                  # server setup, deploy and rollback (Compose and k3s)
+├── kubernetes/               # Kustomize manifests (base + overlays), HPA, load test
 ├── monitoring/               # Prometheus config + alerts, Grafana provisioning + dashboards
 ├── tests/
 │   ├── e2e/smoke.test.js     # end-to-end test against the running stack
-│   └── run-unit-tests.js     # runs every service's unit tests
-├── docker-compose.yml
+│   ├── run-unit-tests.js     # runs every service's unit tests
+│   └── write-ci-env.js       # throwaway secrets for the CI run
+├── docs/                     # architecture, API contracts, proposal
 ├── package.json              # npm run test:unit / test:e2e
-├── .gitignore
 └── README.md
 ```
 
 Each service folder contains `server.js`, `metrics.js`, `migrate.js` with `migrations/`, `test/`, `Dockerfile`, `.dockerignore`, `package.json` with `package-lock.json` (images are built with `npm ci`), and `.env.example`.
-
-The proposed future DevOps structure may include:
-
-```text
-jenkins/
-│   └── Jenkinsfile
-kubernetes/
-│   ├── deployments/
-│   ├── services/
-│   ├── configmaps/
-│   └── hpa.yaml
-ansible/
-│   ├── inventory/
-│   └── playbooks/
-terraform/
-│   ├── main.tf
-│   ├── variables.tf
-│   ├── outputs.tf
-│   └── modules/
-monitoring/
-│   ├── prometheus.yml
-│   └── grafana/
-tests/
-```
-
-These future directories should be added as the corresponding components are implemented.
 
 ### Architecture Documentation
 
@@ -745,7 +720,7 @@ What each workload gets:
 - **Secrets:** a Kustomize `secretGenerator` builds the `ecommerce-secrets` Secret from `secrets.env`; the services read them as environment variables, never from the repository.
 - **Nginx in Kubernetes:** the frontend image renders its config from `frontend/nginx.conf.template`; in Kubernetes it uses the cluster DNS (`kube-dns`) and fully qualified service names, in Docker Compose the Docker DNS.
 
-Run locally (Docker Desktop → Settings → Kubernetes → Enable). The stack needs several GB of memory; on a machine with 8 GB of RAM use the AWS server instead (see the roadmap below).
+Run locally (Docker Desktop → Settings → Kubernetes → Enable). The stack needs several GB of memory; on a machine with 8 GB of RAM use the AWS server instead (see "Kubernetes on AWS with k3s" below).
 
 ```bash
 kubectl apply -k kubernetes/addons/metrics-server
@@ -792,22 +767,15 @@ Measured on a `c7i-flex.large` (2 vCPU, 4 GiB): 144,542 requests (628 per second
 
 **Rolling update and rollback without downtime:** `search-service` was updated from `894a6de` to `cf32e8d` with `kubectl set image` and returned with `kubectl rollout undo` while a client called the search API every 250 ms: 172 of 172 requests succeeded. `rollout undo` is the emergency path; the normal path is redeploying a tag with Ansible/Jenkins so the cluster always matches the manifests.
 
-### 17.4 Deployment Roadmap
+### 17.4 Possible Next Steps
 
-The project proposal includes a broader DevOps direction:
+The pipeline above covers the course requirements. Ideas that are **not** implemented:
 
-1. Configure a Jenkins pipeline connected to GitHub.
-2. Run automated validation and tests.
-3. Build and tag Docker images for the application services.
-4. Push images to a container registry.
-5. Deploy the application to Kubernetes.
-6. Use readiness/liveness probes and rolling updates.
-7. Validate rollback procedures.
-8. Provision selected cloud infrastructure using Terraform.
-9. Configure servers using Ansible.
-10. Monitor application and infrastructure metrics using Prometheus and Grafana.
-
-These steps are roadmap items until the related pipeline, manifests, infrastructure code, and monitoring configuration are present and tested in the repository.
+- HTTPS with a domain name and certificate.
+- Sending alerts by e-mail or chat (Alertmanager).
+- Running Prometheus and Grafana on the AWS server (they currently run locally).
+- Hosting Jenkins on a server, so GitHub webhooks can trigger builds instead of polling.
+- A second server behind the load balancer and a Multi-AZ database.
 
 ## 18. Security Considerations
 
@@ -821,11 +789,11 @@ These steps are roadmap items until the related pipeline, manifests, infrastruct
 - Use secure JWT secrets and protect admin accounts.
 - Do not enter real payment-card details into the mock payment flow.
 
-This is a learning and demonstration project, not a production-hardened commerce platform. A production deployment requires additional security review, backups, rate limiting, monitoring, and a real payment-provider integration.
+These are guidelines; HTTPS in particular is not implemented yet. This is a learning and demonstration project, not a production-hardened commerce platform. A production deployment requires additional security review, backups, rate limiting, monitoring, and a real payment-provider integration.
 
 ## 19. Expected Outcomes
 
-The expected project outcomes are:
+The expected project outcomes were:
 
 - A containerized e-commerce application.
 - An automated CI/CD pipeline.
@@ -837,8 +805,8 @@ The expected project outcomes are:
 - Tested deployment rollback and recovery procedures.
 - Complete technical documentation and a GitHub repository.
 
-The outcomes should be marked as completed only after implementation and demonstration.
+Their status is tracked in the [course requirements checklist](#41-course-requirements-checklist).
 
 ## 20. Conclusion
 
-The Automated E-Commerce Deployment Platform demonstrates how DevOps tools and practices can automate the software delivery lifecycle, improve application reliability, simplify infrastructure management, and support scalable deployments for modern e-commerce systems. The eight-service e-commerce application provides the application foundation, while the planned DevOps phases extend it into an automated deployment and operations platform.
+The Automated E-Commerce Deployment Platform demonstrates how DevOps tools and practices can automate the software delivery lifecycle, improve application reliability, simplify infrastructure management, and support scalable deployments for modern e-commerce systems. The eight-service e-commerce application provides the application foundation, and the DevOps tooling around it turns it into an automated deployment and operations platform.
