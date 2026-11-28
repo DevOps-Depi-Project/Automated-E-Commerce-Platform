@@ -175,8 +175,10 @@ resource "aws_eip" "app" {
 # ---------------------------------------------------------------- Ansible inventory
 
 resource "local_file" "ansible_inventory" {
-  filename        = "${path.module}/../ansible/inventory/hosts.ini"
-  file_permission = "0600" # may contain the RDS password (database.tf)
+  filename = "${path.module}/../ansible/inventory/hosts.ini"
+  # May contain the RDS password (database.tf): not world-readable. Group-readable because the
+  # Jenkins container reads it through the root group (group_add: 0 in jenkins/docker-compose.yml).
+  file_permission = "0640"
   content = templatefile("${path.module}/templates/hosts.ini.tftpl", {
     public_ip   = aws_eip.app.public_ip
     group       = var.deploy_mode == "k3s" ? "k3s" : "app"
