@@ -148,7 +148,7 @@ The project brief asks for a multi-service platform (**web, database, payment, s
 | 4. Ansible scripts for server/configuration setup | Done: `ansible/` installs Docker and deploys the stack on EC2 |
 | 5. Prometheus dashboards for service monitoring | Done: Prometheus scrapes every service, Grafana dashboard and alert rules provisioned as code (`monitoring/`) |
 | 6. Nginx reverse proxy for routing | Done: `frontend/nginx.conf` routes `/api/<service>/` |
-| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | Code ready, AWS test pending: `terraform/` creates the VPC and EC2 server; state in S3 (`terraform/bootstrap`); optional ELB (`load_balancer.tf`) and RDS (`database.tf`) — see [17.2](#load-balancer-elb-and-managed-database-rds) |
+| 7. Terraform scripts for AWS EC2, RDS, S3, ELB | Done: `terraform/` creates the VPC and EC2 server; state in S3 (`terraform/bootstrap`); optional ELB (`load_balancer.tf`) and RDS (`database.tf`), tested on AWS — see [17.2](#load-balancer-elb-and-managed-database-rds) |
 | 8. Automated rollback strategies | Done: Ansible rolls back automatically on failed deploys (Compose and k3s); Kubernetes rolling updates and `rollout undo` |
 | 9. Git repository for code and scripts | Done |
 
@@ -717,6 +717,8 @@ docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terra
 With the database switched on, Terraform writes its address and password into the (Git-ignored) Ansible inventory. Ansible puts them into `release.env` on the server, and Docker Compose builds each service's `DATABASE_URL` from `POSTGRES_HOST` (default: the `postgres` container), so the services use RDS over TLS. Every service creates its own schema on start-up, so a fresh RDS database needs no manual setup. The RDS database is used by the Docker Compose deployment; the k3s deployment keeps its PostgreSQL StatefulSet.
 
 Each switch adds roughly 2 US cents per hour; creating RDS takes about 5–10 minutes. `terraform destroy` removes them together with the server.
+
+Tested on AWS (eu-north-1): `terraform apply` with both switches created 29 resources (load balancer about 3 minutes, RDS about 8 minutes) and `ansible-playbook site.yml` deployed the stack. Through the load balancer URL the storefront and every API answered `200`, and the target was `healthy`. On the server, every service's `DATABASE_URL` pointed at the RDS endpoint; the eight schemas (`auth`, `carts`, `inventory`, `orders`, `payments`, `products`, `search`, `public`) existed in RDS while the local PostgreSQL container stayed empty, and a customer registered through the load balancer appeared in RDS.
 
 ### 17.3 Kubernetes
 
