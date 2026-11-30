@@ -16,36 +16,6 @@ variable "instance_type" {
   default     = "t3.small"
 }
 
-variable "root_volume_gb" {
-  description = "Root disk size in GiB (OS + Docker images + database)."
-  type        = number
-  default     = 20
-}
-
-variable "vpc_cidr" {
-  description = "Address range of the project VPC."
-  type        = string
-  default     = "10.20.0.0/16"
-}
-
-variable "public_subnet_cidr" {
-  description = "Address range of the public subnet that holds the server."
-  type        = string
-  default     = "10.20.1.0/24"
-}
-
-variable "public_subnet_b_cidr" {
-  description = "Second public subnet (another availability zone), created for the load balancer."
-  type        = string
-  default     = "10.20.2.0/24"
-}
-
-variable "private_subnet_cidrs" {
-  description = "Two private subnets (two availability zones), created for the RDS database."
-  type        = list(string)
-  default     = ["10.20.11.0/24", "10.20.12.0/24"]
-}
-
 variable "enable_load_balancer" {
   description = "Put an Application Load Balancer (ELB) in front of the server (load_balancer.tf)."
   type        = bool
@@ -62,6 +32,12 @@ variable "db_instance_class" {
   description = "RDS size. db.t4g.micro (2 vCPU, 1 GiB) is free-tier eligible."
   type        = string
   default     = "db.t4g.micro"
+}
+
+variable "jenkins_inventory_path" {
+  description = "Optional second copy of the Ansible inventory for a local Jenkins, e.g. /var/lib/depi-ecommerce/hosts.ini. Empty = none."
+  type        = string
+  default     = ""
 }
 
 variable "ssh_public_key_path" {

@@ -52,7 +52,7 @@ spec:
             requests: { cpu: 20m, memory: 16Mi }
             limits: { cpu: 300m, memory: 64Mi }
 ---
-# Entry point from outside the cluster. Docker Desktop and k3s map a LoadBalancer
+# Entry point from outside the cluster. k3s maps a LoadBalancer
 # service to the node itself; on a cloud cluster it creates a load balancer.
 apiVersion: v1
 kind: Service

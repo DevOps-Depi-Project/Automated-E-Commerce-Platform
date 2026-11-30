@@ -17,7 +17,7 @@ locals {
 resource "aws_subnet" "private" {
   count             = var.enable_database ? 2 : 0
   vpc_id            = aws_vpc.main.id
-  cidr_block        = var.private_subnet_cidrs[count.index]
+  cidr_block        = ["10.20.11.0/24", "10.20.12.0/24"][count.index]
   availability_zone = data.aws_availability_zones.available.names[count.index]
 
   tags = { Name = "${var.project}-private-${count.index}" }

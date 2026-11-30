@@ -15,7 +15,7 @@ locals {
 resource "aws_subnet" "public_b" {
   count                   = local.lb_count
   vpc_id                  = aws_vpc.main.id
-  cidr_block              = var.public_subnet_b_cidr
+  cidr_block              = "10.20.2.0/24"
   availability_zone       = data.aws_availability_zones.available.names[1]
   map_public_ip_on_launch = true
 
@@ -55,7 +55,7 @@ resource "aws_vpc_security_group_egress_rule" "lb_to_vpc" {
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-  cidr_ipv4         = var.vpc_cidr
+  cidr_ipv4         = aws_vpc.main.cidr_block
 }
 
 resource "aws_lb" "app" {

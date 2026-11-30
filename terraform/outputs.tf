@@ -9,22 +9,8 @@ output "app_url" {
 }
 
 output "ssh_command" {
-  description = "SSH into the server from the infra toolbox."
+  description = "SSH into the server."
   value       = "ssh -i ~/.ssh/depi-ecommerce ubuntu@${aws_eip.app.public_ip}"
-}
-
-output "ssh_allowed_from" {
-  description = "CIDR allowed to SSH (your IP when admin_cidr is empty)."
-  value       = local.admin_cidr
-}
-
-output "instance_id" {
-  value = aws_instance.app.id
-}
-
-output "ami" {
-  description = "Ubuntu image used for the server."
-  value       = data.aws_ami.ubuntu.name
 }
 
 output "load_balancer_url" {

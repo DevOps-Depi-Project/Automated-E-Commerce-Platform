@@ -1,6 +1,6 @@
 # Horizontal Pod Autoscalers: add pods when average CPU passes 60% of the requested CPU
 # (requests are 50m per pod, so roughly 30m of real use), remove them when load drops.
-# Needs metrics-server (built into k3s; see kubernetes/addons for Docker Desktop).
+# Needs metrics-server (built into k3s).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
