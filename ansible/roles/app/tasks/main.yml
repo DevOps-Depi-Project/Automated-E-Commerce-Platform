@@ -36,7 +36,7 @@
         echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
         echo "JWT_SECRET=$(openssl rand -hex 32)"
         echo "INTERNAL_SERVICE_TOKEN=$(openssl rand -hex 32)"
-        echo "ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-20)"
+        echo "ADMIN_PASSWORD={% if admin_password | default('') %}{{ admin_password }}{% else %}$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-20){% endif %}"
       } > secrets.env
     chdir: "{{ app_dir }}"
     creates: "{{ app_dir }}/secrets.env"

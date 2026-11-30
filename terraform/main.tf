@@ -180,6 +180,8 @@ locals {
     group       = var.deploy_mode == "k3s" ? "k3s" : "app"
     db_host     = var.enable_database ? aws_db_instance.main[0].address : ""
     db_password = var.enable_database ? random_password.db[0].result : ""
+
+    admin_password = var.admin_password
   })
 }
 

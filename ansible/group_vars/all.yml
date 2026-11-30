@@ -12,7 +12,8 @@ image_tag: latest
 # Public port of the Nginx frontend (opened in the Terraform security group).
 frontend_port: 80
 
-# Admin account created on the first deploy. The password is generated on the server.
+# Admin account created on the first deploy. The password is generated on the server unless
+# admin_password is set (terraform.tfvars passes it through the inventory).
 admin_email: admin@example.com
 
 # Roll back to the previously deployed version when the new one fails its health checks.

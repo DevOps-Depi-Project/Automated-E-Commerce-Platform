@@ -12,6 +12,9 @@
 # deploy_mode   = "k3s"
 # instance_type = "c7i-flex.large"
 
+# Fixed password for the admin account on new servers (otherwise a random one).
+# admin_password = "choose-a-password"
+
 # Let a Jenkins installed on this machine deploy (README 17.1).
 # jenkins_inventory_path = "/var/lib/depi-ecommerce/hosts.ini"
 

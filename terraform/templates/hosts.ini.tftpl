@@ -2,11 +2,17 @@
 # Group "app": Docker Compose server (ansible/site.yml). Group "k3s": Kubernetes server (ansible/k3s.yml).
 [${group}]
 ecommerce-app ansible_host=${public_ip}
-%{ if db_host != "" ~}
+%{ if db_host != "" || admin_password != "" ~}
 
-# Managed database (terraform/database.tf): the Compose deployment uses RDS instead of the
-# PostgreSQL container. This file is ignored by Git because it contains the database password.
+# This file is ignored by Git because it can contain passwords.
 [${group}:vars]
+%{ if db_host != "" ~}
+# Managed database (terraform/database.tf): Compose uses RDS instead of the PostgreSQL container.
 db_host=${db_host}
 db_password=${db_password}
+%{ endif ~}
+%{ if admin_password != "" ~}
+# Admin password chosen in terraform.tfvars; used when a new server creates its secrets.
+admin_password=${admin_password}
+%{ endif ~}
 %{ endif ~}
