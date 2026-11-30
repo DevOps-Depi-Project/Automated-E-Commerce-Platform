@@ -21,12 +21,13 @@ pipeline {
     // developer's stack on the same Docker engine.
     COMPOSE_PROJECT_NAME = 'ecommerce-ci'
     FRONTEND_PORT = '3080'
-    E2E_BASE_URL = 'http://host.docker.internal:3080'
+    E2E_BASE_URL = 'http://localhost:3080'
     // Build two images at a time to keep memory use low on small machines.
     COMPOSE_PARALLEL_LIMIT = '2'
     COMPOSE = 'docker compose --env-file ci.env'
-    // Written by "terraform apply" and removed by "terraform destroy" (mounted read-only).
-    DEPLOY_INVENTORY = '/deploy-inventory/hosts.ini'
+    // Written by "terraform apply" and removed by "terraform destroy" when
+    // jenkins_inventory_path in terraform.tfvars points here (see README 17.1).
+    DEPLOY_INVENTORY = '/var/lib/depi-ecommerce/hosts.ini'
   }
 
   stages {

@@ -12,6 +12,9 @@
 # deploy_mode   = "k3s"
 # instance_type = "c7i-flex.large"
 
+# Let a Jenkins installed on this machine deploy (README 17.1).
+# jenkins_inventory_path = "/var/lib/depi-ecommerce/hosts.ini"
+
 # Optional AWS services (each costs about 2 US cents per hour while it exists):
 # enable_load_balancer = true   # Application Load Balancer in front of the server (load_balancer.tf)
 # enable_database      = true   # Amazon RDS PostgreSQL used by the Compose deployment (database.tf)

@@ -64,6 +64,12 @@ variable "db_instance_class" {
   default     = "db.t4g.micro"
 }
 
+variable "jenkins_inventory_path" {
+  description = "Optional second copy of the Ansible inventory for a local Jenkins, e.g. /var/lib/depi-ecommerce/hosts.ini. Empty = none."
+  type        = string
+  default     = ""
+}
+
 variable "ssh_public_key_path" {
   description = "Public key installed on the server for SSH/Ansible. Create it with ssh-keygen (see README)."
   type        = string

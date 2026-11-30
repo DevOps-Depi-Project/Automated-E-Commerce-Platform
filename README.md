@@ -124,7 +124,7 @@ Nginx removes the `/api/<service>` prefix before forwarding, so `GET /api/search
 | PostgreSQL | Relational database | In use |
 | JWT | Authentication and authorization | In use |
 | Mock Payment | Academic payment simulation | In use |
-| Jenkins | CI/CD automation | In use (`Jenkinsfile`, Jenkins as code in `jenkins/`) |
+| Jenkins | CI/CD automation | In use (`Jenkinsfile`, Jenkins installed on Linux/WSL) |
 | Kubernetes | Container orchestration and scaling | In use (k3s on AWS; manifests in `kubernetes/`) |
 | Ansible | Configuration management and deployment | In use (`ansible/`) |
 | Terraform | Infrastructure provisioning | In use (`terraform/`) |
@@ -297,7 +297,7 @@ A newly added product has no stock until a quantity is added in the Inventory se
 ### Prerequisites
 
 - Git
-- Docker Desktop with the WSL 2 backend on Windows, or Docker Engine on Linux
+- Docker Engine on Linux or WSL 2
 - Docker Compose plugin
 
 ### 11.1 Clone the Repository
@@ -309,11 +309,10 @@ cd Automated-E-Commerce-Platform
 
 ### 11.2 Configure Environment Variables
 
-Docker Compose reads only the root `.env` file. It is ignored by Git, so it does **not** come with a clone or a copy of the repository (for example when moving the project from WSL to Windows). Create it before the first run:
+Docker Compose reads only the root `.env` file. It is ignored by Git, so it does **not** come with a clone or a copy of the repository. Create it before the first run:
 
 ```bash
-cp .env.example .env            # Linux / WSL / Git Bash
-Copy-Item .env.example .env     # Windows PowerShell
+cp .env.example .env
 ```
 
 Then replace `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ characters) and `INTERNAL_SERVICE_TOKEN` (32+ characters). Without them `docker compose up` stops with `Set ... in .env`. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (8–72 characters) if you want an admin account for `/admin`. Avoid `$` in values, because Compose treats it as variable interpolation.
@@ -539,8 +538,6 @@ Automated-E-Commerce-Platform/
 ├── search-service/
 ├── docker-compose.yml        # the whole stack (profile "monitoring": Prometheus + Grafana)
 ├── Jenkinsfile               # CI/CD pipeline
-├── jenkins/                  # local Jenkins as code (Dockerfile, plugins, JCasC)
-├── infra/                    # toolbox container with Terraform, AWS CLI and Ansible
 ├── terraform/                # AWS infrastructure; bootstrap/ creates the S3 state bucket
 ├── ansible/                  # server setup, deploy and rollback (Compose and k3s)
 ├── kubernetes/               # Kustomize manifests (base + overlays), HPA, load test
@@ -568,7 +565,7 @@ Each service folder contains `server.js`, `metrics.js`, `migrate.js` with `migra
 
 ## 17. CI/CD with Jenkins
 
-The pipeline is defined in the root [`Jenkinsfile`](Jenkinsfile) and runs on a local Jenkins that is itself configured as code in [`jenkins/`](jenkins/).
+The pipeline is defined in the root [`Jenkinsfile`](Jenkinsfile) and runs on a Jenkins installed on Linux (WSL 2).
 
 ```text
 every branch:  Prepare -> Unit tests -> Build images -> End-to-end test
@@ -580,26 +577,27 @@ main only:                                                 -> Push to Docker Hub
 - **Build images:** `docker compose build`, two images at a time.
 - **End-to-end test:** starts the stack as a separate Compose project (`ecommerce-ci`, port 3080, its own database volume), runs `npm run test:e2e`, prints container logs if it fails, and always deletes the stack and its volume.
 - **Push to Docker Hub:** only on `main`, and only if every earlier stage passed. Each image is pushed as `<commit>` (immutable, used for rollback) and `latest`.
-- **Deploy to AWS:** only on `main`, and only while a server exists (Terraform writes `ansible/inventory/hosts.ini` on `apply` and removes it on `destroy`; Jenkins sees it read-only). Jenkins runs `ansible/site.yml` with the new tag, which rolls back automatically if the new version fails, and then checks the site from outside. Without a server the stage is skipped, not failed.
+- **Deploy to AWS:** only on `main`, and only while a server exists (Terraform writes `ansible/inventory/hosts.ini` on `apply` and removes it on `destroy`; a copy is written where Jenkins can read it). Jenkins runs `ansible/site.yml` with the new tag, which rolls back automatically if the new version fails, and then checks the site from outside. Without a server the stage is skipped, not failed.
 
-### 17.1 Running Jenkins Locally
+### 17.1 Setting Up Jenkins
 
-Jenkins runs in Docker and drives the host's Docker engine through the mounted Docker socket. Plugins, the admin user, the Docker Hub credential and the `ecommerce-platform` multibranch job are created automatically from [`jenkins/casc/jenkins.yaml`](jenkins/casc/jenkins.yaml) (Configuration as Code); there is no setup wizard.
-
-1. Create a Docker Hub personal access token with **Read & Write** scope (hub.docker.com → Account settings → Personal access tokens).
-2. Create `jenkins/.env` from [`jenkins/.env.example`](jenkins/.env.example) and fill in the Jenkins admin password, Docker Hub user and token. The file is ignored by Git.
-3. Start Jenkins (stop the application stack first if memory is limited; Jenkins needs about 1 GB):
+1. Install Jenkins with the [official Linux instructions](https://www.jenkins.io/doc/book/installing/linux/), plus Git, Node.js 22, Docker Engine with the Compose and Buildx plugins, and Ansible.
+2. Let Jenkins use Docker: `sudo usermod -aG docker jenkins && sudo systemctl restart jenkins`.
+3. Optional, if port 8080 is taken: put `[Service]` and `Environment="JENKINS_PORT=8090"` in `/etc/systemd/system/jenkins.service.d/override.conf`, then `sudo systemctl daemon-reload && sudo systemctl restart jenkins`.
+4. Install the plugins: Pipeline, Pipeline: Multibranch, Pipeline: Stage View, Git, Credentials Binding, SSH Credentials, Timestamper, Workspace Cleanup.
+5. Manage Jenkins → System → Global properties → Environment variables: `DOCKERHUB_USER` = your Docker Hub account.
+6. Manage Jenkins → Credentials → add:
+   - `dockerhub`: *Username with password*, the password being a Docker Hub personal access token with **Read & Write** scope.
+   - `deploy-ssh`: *SSH Username with private key*, username `ubuntu`, key `~/.ssh/depi-ecommerce` (only needed to deploy to AWS).
+7. New Item → **Multibranch Pipeline** → source **Git** with this repository's URL, scan periodically every 2 minutes (GitHub cannot send webhooks to a laptop). A *Filter by name* behaviour with `main` avoids building old branches.
+8. To let Jenkins deploy, create a directory that you write and Jenkins reads, and set the matching variable in `terraform/terraform.tfvars`:
 
    ```bash
-   cd jenkins
-   docker compose up -d --build
+   sudo install -d -o "$USER" -g jenkins -m 2750 /var/lib/depi-ecommerce
+   # terraform.tfvars:  jenkins_inventory_path = "/var/lib/depi-ecommerce/hosts.ini"
    ```
 
-4. Open [http://localhost:8090](http://localhost:8090) (or the `JENKINS_PORT` you set) and sign in with `JENKINS_ADMIN_USER` / `JENKINS_ADMIN_PASSWORD`.
-
-The job scans the GitHub repository every 2 minutes and builds any branch that has new commits (GitHub cannot send webhooks to a laptop). To build immediately, open the job and click **Scan Multibranch Pipeline Now**, or **Build Now** on a branch.
-
-The admin password, the Docker Hub token and the server SSH key (`~/.ssh/depi-ecommerce`, credential `deploy-ssh`) are passed as Docker secrets (files in `/run/secrets`), not environment variables, so builds cannot print them. Jenkins reads the SSH key through group 0, so make it group-readable once after creating it: `docker compose -f infra/docker-compose.yml run --rm --entrypoint sh infra -c "chmod 0640 /keys/depi-ecommerce"`. Jenkins must run on the machine whose public IP may SSH to the server (Terraform allows only that IP). On Linux, set `DOCKER_SOCKET_GID` in `jenkins/.env` to the group id of `/var/run/docker.sock`.
+Jenkins must run on the machine whose public IP may SSH to the server (Terraform allows only that IP). Stop the application stack first if memory is limited.
 
 ### 17.2 Deploying to AWS (Terraform + Ansible)
 
@@ -614,39 +612,39 @@ ansible/    ->  site.yml     install Docker (+ log rotation, swap) and deploy
                 rollback.yml go back to the previous version
 ```
 
-All three tools run in a toolbox container (`infra/`), so nothing has to be installed on Windows (Ansible does not run on Windows). Every command below is run from the repository root.
+Install Terraform 1.10 or newer, AWS CLI v2 and Ansible on Linux or WSL. Every command below is run from the repository root.
 
 **One-time preparation**
 
 1. In the AWS console: create an IAM user for deployments with the `AmazonEC2FullAccess` (EC2 and load balancers), `AmazonS3FullAccess` (Terraform state) and `AmazonRDSFullAccess` (optional database) policies and an access key (do not use the root account). Also create a monthly cost budget with an e-mail alert (Billing → Budgets).
-2. Build the toolbox and store the access key in your local AWS profile (`~/.aws`, never in the repository):
+2. Store the access key in your local AWS profile (`~/.aws`, never in the repository):
 
    ```bash
-   docker compose -f infra/docker-compose.yml build
-   docker compose -f infra/docker-compose.yml run --rm infra aws configure --profile depi
-   docker compose -f infra/docker-compose.yml run --rm infra aws sts get-caller-identity
+   aws configure --profile depi
+   export AWS_PROFILE=depi       # add to ~/.bashrc
+   aws sts get-caller-identity
    ```
 
 3. Create the SSH key pair that Terraform installs on the server and Ansible uses:
 
    ```bash
-   docker compose -f infra/docker-compose.yml run --rm infra ssh-keygen -t ed25519 -N "" -C depi-ecommerce -f /keys/depi-ecommerce
+   ssh-keygen -t ed25519 -N "" -C depi-ecommerce -f ~/.ssh/depi-ecommerce
    ```
 
 4. Create the S3 bucket for the Terraform state (once per AWS account; see [Terraform state in S3](#terraform-state-in-s3)):
 
    ```bash
-   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap init
-   docker compose -f infra/docker-compose.yml run --rm -e TF_DATA_DIR=/terraform-data/bootstrap infra terraform -chdir=terraform/bootstrap apply
+   terraform -chdir=terraform/bootstrap init
+   terraform -chdir=terraform/bootstrap apply
    ```
 
 **Create the server and deploy**
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform init -backend-config=backend.hcl
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform plan -out=tfplan
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply tfplan
-docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook site.yml -e image_tag=<commit>
+terraform -chdir=terraform init -backend-config=backend.hcl
+terraform -chdir=terraform plan -out=tfplan
+terraform -chdir=terraform apply tfplan
+(cd ansible && ansible-playbook site.yml -e image_tag=<commit>)
 ```
 
 Use a commit tag that Jenkins published (for example `80cb67d`). The playbook prints the storefront URL. Secrets (database password, JWT secret, admin password) are generated on the server on the first deploy and never leave it; read the admin password with `sudo grep ADMIN_PASSWORD /opt/ecommerce/secrets.env` on the server.
@@ -654,8 +652,9 @@ Use a commit tag that Jenkins published (for example `80cb67d`). The playbook pr
 **Deploy a new version and roll back**
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook deploy.yml -e image_tag=<new-commit>
-docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook rollback.yml
+cd ansible
+ansible-playbook deploy.yml -e image_tag=<new-commit>
+ansible-playbook rollback.yml
 ```
 
 `deploy.yml` waits for every container health check and then calls every public API through Nginx. If the new version fails, it automatically redeploys the version that was running before and reports the failure. The history is kept on the server in `/opt/ecommerce/releases.log`.
@@ -665,7 +664,7 @@ docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansib
 The server costs money while it exists (t3.small, 20 GB disk and public IP: roughly 2 US cents per hour). CPU credits are set to `standard`, so there are no burst charges. Delete everything after a session and recreate it from code next time:
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform destroy
+terraform -chdir=terraform destroy
 ```
 
 #### Terraform state in S3
@@ -686,7 +685,7 @@ Both are optional and switched on with a variable, so the default deployment sta
 | `enable_database = true` | [`terraform/database.tf`](terraform/database.tf) | RDS PostgreSQL 16 (`db.t4g.micro`, 20 GB encrypted, daily backup) in two private subnets without internet access, a security group that accepts port 5432 only from the application server, and a random password. Output: `database_endpoint`. |
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply -var deploy_mode=compose -var enable_load_balancer=true -var enable_database=true
+terraform -chdir=terraform apply -var deploy_mode=compose -var enable_load_balancer=true -var enable_database=true
 ```
 
 With the database switched on, Terraform writes its address and password into the (Git-ignored) Ansible inventory. Ansible puts them into `release.env` on the server, and Docker Compose builds each service's `DATABASE_URL` from `POSTGRES_HOST` (default: the `postgres` container), so the services use RDS over TLS. Every service creates its own schema on start-up, so a fresh RDS database needs no manual setup. The RDS database is used by the Docker Compose deployment; the k3s deployment keeps its PostgreSQL StatefulSet.
@@ -747,8 +746,8 @@ k3s is a lightweight, certified Kubernetes distribution (metrics-server included
 
 ```bash
 # terraform/terraform.tfvars:  deploy_mode = "k3s"   instance_type = "c7i-flex.large"  (4 GiB)
-docker compose -f infra/docker-compose.yml run --rm infra terraform -chdir=terraform apply
-docker compose -f infra/docker-compose.yml run --rm -w /work/ansible infra ansible-playbook k3s.yml -e image_tag=<commit>
+terraform -chdir=terraform apply
+(cd ansible && ansible-playbook k3s.yml -e image_tag=<commit>)
 kubectl --kubeconfig kubernetes/kubeconfig-aws.yaml -n ecommerce get pods,hpa
 ```
 

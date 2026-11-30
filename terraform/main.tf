@@ -174,15 +174,26 @@ resource "aws_eip" "app" {
 
 # ---------------------------------------------------------------- Ansible inventory
 
-resource "local_file" "ansible_inventory" {
-  filename = "${path.module}/../ansible/inventory/hosts.ini"
-  # May contain the RDS password (database.tf): not world-readable. Group-readable because the
-  # Jenkins container reads it through the root group (group_add: 0 in jenkins/docker-compose.yml).
-  file_permission = "0640"
-  content = templatefile("${path.module}/templates/hosts.ini.tftpl", {
+locals {
+  ansible_inventory = templatefile("${path.module}/templates/hosts.ini.tftpl", {
     public_ip   = aws_eip.app.public_ip
     group       = var.deploy_mode == "k3s" ? "k3s" : "app"
     db_host     = var.enable_database ? aws_db_instance.main[0].address : ""
     db_password = var.enable_database ? random_password.db[0].result : ""
   })
+}
+
+resource "local_file" "ansible_inventory" {
+  filename        = "${path.module}/../ansible/inventory/hosts.ini"
+  file_permission = "0640" # may contain the RDS password (database.tf): not world-readable
+  content         = local.ansible_inventory
+}
+
+# A copy for a Jenkins installed on this machine: it runs as another user and cannot read
+# your home directory. "terraform destroy" removes it, so the pipeline then skips the deploy.
+resource "local_file" "jenkins_inventory" {
+  count           = var.jenkins_inventory_path == "" ? 0 : 1
+  filename        = var.jenkins_inventory_path
+  file_permission = "0640" # group "jenkins" through the setgid parent directory
+  content         = local.ansible_inventory
 }
