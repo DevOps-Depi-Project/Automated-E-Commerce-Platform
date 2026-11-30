@@ -34,7 +34,7 @@ locals {
 # ---------------------------------------------------------------- network
 
 resource "aws_vpc" "main" {
-  cidr_block           = var.vpc_cidr
+  cidr_block           = "10.20.0.0/16"
   enable_dns_support   = true
   enable_dns_hostnames = true
 
@@ -49,7 +49,7 @@ resource "aws_internet_gateway" "main" {
 
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
-  cidr_block              = var.public_subnet_cidr
+  cidr_block              = "10.20.1.0/24"
   availability_zone       = data.aws_availability_zones.available.names[0]
   map_public_ip_on_launch = true
 
@@ -133,7 +133,7 @@ resource "aws_instance" "app" {
   key_name               = aws_key_pair.deployer.key_name
 
   root_block_device {
-    volume_size           = var.root_volume_gb
+    volume_size           = 20 # GiB: OS, Docker images and database
     volume_type           = "gp3"
     encrypted             = true
     delete_on_termination = true
