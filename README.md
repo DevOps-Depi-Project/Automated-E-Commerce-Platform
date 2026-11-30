@@ -643,7 +643,7 @@ terraform -chdir=terraform apply tfplan
 (cd ansible && ansible-playbook site.yml -e image_tag=<commit>)
 ```
 
-Use a commit tag that Jenkins published (for example `80cb67d`). The playbook prints the storefront URL. Secrets (database password, JWT secret, admin password) are generated on the server on the first deploy and never leave it; read the admin password with `sudo grep ADMIN_PASSWORD /opt/ecommerce/secrets.env` on the server.
+Use a commit tag that Jenkins published (for example `80cb67d`). The playbook prints the storefront URL. Secrets (database password, JWT secret, admin password) are generated on the server on the first deploy and never leave it. To keep the same admin password on every new server, set `admin_password` in `terraform.tfvars` (it applies only when a server is created); read the admin password with `sudo grep ADMIN_PASSWORD /opt/ecommerce/secrets.env` on the server.
 
 **Deploy a new version and roll back**
 

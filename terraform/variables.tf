@@ -34,6 +34,18 @@ variable "db_instance_class" {
   default     = "db.t4g.micro"
 }
 
+variable "admin_password" {
+  description = "Password of the store's admin account on a new server. Empty = a random one generated on the server."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.admin_password == "" || can(regex("^[A-Za-z0-9_.@!-]{8,72}$", var.admin_password))
+    error_message = "admin_password must be empty or 8-72 characters: letters, digits and _ . @ ! -"
+  }
+}
+
 variable "jenkins_inventory_path" {
   description = "Optional second copy of the Ansible inventory for a local Jenkins, e.g. /var/lib/depi-ecommerce/hosts.ini. Empty = none."
   type        = string
