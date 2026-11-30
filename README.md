@@ -230,19 +230,19 @@ For a six-member team, responsibilities may be shared or combined. The names abo
 
 ## 7. Key Performance Indicators (KPIs)
 
-The following are proposed project targets, not measured results. Actual results should be measured and documented during testing.
+Targets set for the project, with the results observed during testing. "Not measured" means no figure was collected.
 
-| KPI | Proposed Target |
-|---|---|
-| Successful automated deployments | At least 95% |
-| Application availability during testing | At least 99% |
-| CI/CD execution time | Less than 10 minutes for a typical deployment |
-| Recovery Time Objective (RTO) | Less than 5 minutes in a tested failure scenario |
-| Rollback execution time | Less than 2 minutes in a tested scenario |
-| Service health monitoring | All critical services monitored |
-| Autoscaling | Successfully scales when configured thresholds are exceeded |
-| Infrastructure reproducibility | Successful provisioning from Terraform configurations |
-| Deployment automation | No routine manual deployment steps after pipeline configuration |
+| KPI | Target | Observed |
+|---|---|---|
+| Successful automated deployments | At least 95% | Not measured over enough runs |
+| Application availability during testing | At least 99% | Load test: 0% of 144,542 requests failed; rolling update and rollback: 172 of 172 requests succeeded |
+| CI/CD execution time | Less than 10 minutes for a typical deployment | About 4 minutes for tests, build and push; about 6 minutes including the AWS deploy |
+| Recovery Time Objective (RTO) | Less than 5 minutes in a tested failure scenario | Not measured |
+| Rollback execution time | Less than 2 minutes in a tested scenario | Rollback tested (automatic and manual); duration not recorded |
+| Service health monitoring | All critical services monitored | All seven Node.js services scraped by Prometheus (not PostgreSQL or Nginx) |
+| Autoscaling | Scales when configured thresholds are exceeded | Search and product 1 → 4 pods, frontend 2 → 4 |
+| Infrastructure reproducibility | Successful provisioning from Terraform | 29 resources created and destroyed from code |
+| Deployment automation | No routine manual deployment steps | Merging into `main` builds, publishes and deploys while a server exists |
 
 ## 8. Instructor
 
@@ -437,7 +437,7 @@ docker compose exec order-service wget -qO- http://payment-service:3005/health
 
 ### 13.1 Prometheus Metrics
 
-Every Node.js service exposes `GET /metrics` in Prometheus format (library `prom-client`, shared file `<service>/metrics.js`). The endpoint is internal: Nginx returns `404` for `/api/<service>/metrics`, and Prometheus will scrape `<service>:<port>/metrics` inside the network.
+Every Node.js service exposes `GET /metrics` in Prometheus format (library `prom-client`, shared file `<service>/metrics.js`). The endpoint is internal: Nginx returns `404` for `/api/<service>/metrics`, and Prometheus scrapes `<service>:<port>/metrics` inside the network.
 
 | Metric | Meaning |
 |---|---|
@@ -566,7 +566,7 @@ main only:                                                 -> Push to Docker Hub
 - **Build images:** `docker compose build`, two images at a time.
 - **End-to-end test:** starts the stack as a separate Compose project (`ecommerce-ci`, port 3080, its own database volume), runs `npm run test:e2e`, prints container logs if it fails, and always deletes the stack and its volume.
 - **Push to Docker Hub:** only on `main`, and only if every earlier stage passed. Each image is pushed as `<commit>` (immutable, used for rollback) and `latest`.
-- **Deploy to AWS:** only on `main`, and only while a server exists (Terraform writes `ansible/inventory/hosts.ini` on `apply` and removes it on `destroy`; a copy is written where Jenkins can read it). Jenkins runs `ansible/site.yml` with the new tag, which rolls back automatically if the new version fails, and then checks the site from outside. Without a server the stage is skipped, not failed.
+- **Deploy to AWS:** only on `main`, and only while a server exists (Terraform writes `ansible/inventory/hosts.ini` on `apply` and removes it on `destroy`; a copy is written where Jenkins can read it). Jenkins runs `ansible/site.yml` (Docker Compose server) or `ansible/k3s.yml` (Kubernetes server) with the new tag. Both roll back automatically if the new version fails; Jenkins then checks the site from outside. Without a server the stage is skipped, not failed.
 
 ### 17.1 Setting Up Jenkins
 
@@ -590,7 +590,7 @@ Jenkins must run on the machine whose public IP may SSH to the server (Terraform
 
 ### 17.2 Deploying to AWS (Terraform + Ansible)
 
-The first cloud deployment runs the whole stack with Docker Compose on one EC2 server. Terraform creates the infrastructure, Ansible configures the server and deploys a tested image version from Docker Hub.
+The simplest cloud deployment runs the whole stack with Docker Compose on one EC2 server. Terraform creates the infrastructure, Ansible configures the server and deploys a tested image version from Docker Hub.
 
 ```text
 terraform/  ->  VPC, public subnet, internet gateway, security group (HTTP for everyone,
@@ -625,6 +625,13 @@ Install Terraform 1.10 or newer, AWS CLI v2 and Ansible on Linux or WSL. Every c
    ```bash
    terraform -chdir=terraform/bootstrap init
    terraform -chdir=terraform/bootstrap apply
+   ```
+
+5. Create your settings file (ignored by Git) and set the region your AWS account may use (AWS Free plan accounts are limited to their sign-up region, for example `eu-north-1`):
+
+   ```bash
+   cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+   # then edit it:  aws_region = "eu-north-1"
    ```
 
 **Create the server and deploy**
@@ -707,7 +714,7 @@ What each workload gets:
 - **Secrets:** Ansible generates random values on the server, and a Kustomize `secretGenerator` builds the `ecommerce-secrets` Secret from them; the services read them as environment variables, never from the repository.
 - **Nginx in Kubernetes:** the frontend image renders its config from `frontend/nginx.conf.template`; in Kubernetes it uses the cluster DNS (`kube-dns`) and fully qualified service names, in Docker Compose the Docker DNS.
 
-The cluster runs on AWS with k3s (see "Kubernetes on AWS with k3s" below). The commands in this section run against it with `export KUBECONFIG=kubernetes/kubeconfig-aws.yaml`.
+The cluster runs on AWS with k3s (see "Kubernetes on AWS with k3s" below). The commands in this section need [`kubectl`](https://kubernetes.io/docs/tasks/tools/) on your machine and run against that cluster with `export KUBECONFIG=kubernetes/kubeconfig-aws.yaml`.
 
 Rolling update, history and rollback:
 
