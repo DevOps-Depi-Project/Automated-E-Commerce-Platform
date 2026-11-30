@@ -1,6 +1,5 @@
-# Base of the Kubernetes deployment. Overlays (../overlays/*) add the Secret, pick the
-# image version and adjust settings per environment:
-#   kubectl apply -k kubernetes/overlays/local
+# The Kubernetes manifests of the whole application. Ansible (roles/k8s_app) copies this folder
+# to the k3s server and adds an overlay there with the Secret and the image version.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 

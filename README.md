@@ -540,7 +540,7 @@ Automated-E-Commerce-Platform/
 ├── Jenkinsfile               # CI/CD pipeline
 ├── terraform/                # AWS infrastructure; bootstrap/ creates the S3 state bucket
 ├── ansible/                  # server setup, deploy and rollback (Compose and k3s)
-├── kubernetes/               # Kustomize manifests (base + overlays), HPA, load test
+├── kubernetes/               # Kubernetes manifests (Kustomize), HPA, load test
 ├── monitoring/               # Prometheus config + alerts, Grafana provisioning + dashboards
 ├── tests/
 │   ├── e2e/smoke.test.js     # end-to-end test against the running stack
@@ -699,15 +699,14 @@ Tested on AWS (eu-north-1): `terraform apply` with both switches created 29 reso
 The same images run on Kubernetes. The manifests are in [`kubernetes/`](kubernetes/) and use Kustomize (built into `kubectl`):
 
 ```text
-kubernetes/base/                 shared definition (namespace "ecommerce")
+kubernetes/base/                 the application (namespace "ecommerce")
+  kustomization.yaml             list of the files below
   config.yaml                    ConfigMap with the non-secret settings
   postgres.yaml                  StatefulSet + 1 GiB persistent volume
   <service>.yaml                 Deployment + Service for each Node.js service
   frontend.yaml                  Nginx (2 replicas) + LoadBalancer Service
   hpa.yaml                       autoscalers for search, product and frontend
-kubernetes/overlays/local/       Docker Desktop: image versions, Secret, port 8000
-kubernetes/addons/metrics-server metrics-server for Docker Desktop (k3s has it built in)
-kubernetes/generate-secrets.js   creates the overlay's secrets.env (ignored by Git)
+kubernetes/loadtest/             k6 Job that generates load to show the autoscaling
 ```
 
 What each workload gets:
@@ -716,18 +715,10 @@ What each workload gets:
 - **Zero-downtime rolling updates:** `maxSurge: 1`, `maxUnavailable: 0`, so a new pod must be ready before an old one stops; the last five versions are kept for rollback.
 - **Autoscaling (HPA):** `search-service` and `product-service` scale from 1 to 4 pods and `frontend` from 2 to 4 when average CPU passes 60% of the requested CPU.
 - **Resources and security:** CPU/memory requests and limits on every container; Node.js services run as a non-root user without extra Linux capabilities; an init container waits for PostgreSQL.
-- **Secrets:** a Kustomize `secretGenerator` builds the `ecommerce-secrets` Secret from `secrets.env`; the services read them as environment variables, never from the repository.
+- **Secrets:** Ansible generates random values on the server, and a Kustomize `secretGenerator` builds the `ecommerce-secrets` Secret from them; the services read them as environment variables, never from the repository.
 - **Nginx in Kubernetes:** the frontend image renders its config from `frontend/nginx.conf.template`; in Kubernetes it uses the cluster DNS (`kube-dns`) and fully qualified service names, in Docker Compose the Docker DNS.
 
-Run locally (Docker Desktop → Settings → Kubernetes → Enable). The stack needs several GB of memory; on a machine with 8 GB of RAM use the AWS server instead (see "Kubernetes on AWS with k3s" below).
-
-```bash
-kubectl apply -k kubernetes/addons/metrics-server
-node kubernetes/generate-secrets.js kubernetes/overlays/local
-kubectl apply -k kubernetes/overlays/local
-kubectl -n ecommerce get pods,hpa
-# storefront: http://localhost:8000
-```
+The cluster runs on AWS with k3s (see "Kubernetes on AWS with k3s" below). The commands in this section run against it with `export KUBECONFIG=kubernetes/kubeconfig-aws.yaml`.
 
 Rolling update, history and rollback:
 
@@ -738,7 +729,7 @@ kubectl -n ecommerce rollout history deployment/search-service
 kubectl -n ecommerce rollout undo deployment/search-service
 ```
 
-Remove everything: `kubectl delete namespace ecommerce`.
+Remove the application: `kubectl delete namespace ecommerce`.
 
 #### Kubernetes on AWS with k3s
 
