@@ -49,3 +49,6 @@ ansible/inventory/hosts.ini
 kubernetes/**/secrets.env
 # kubeconfig written by ansible/k3s.yml (cluster admin credentials)
 kubernetes/kubeconfig-aws.yaml
+
+# Local design notes
+/docs/

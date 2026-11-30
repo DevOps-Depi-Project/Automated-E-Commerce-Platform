@@ -412,7 +412,7 @@ The images contain no secrets: `.env` is excluded by each service's `.dockerigno
 
 ## 13. API and Health Checks
 
-All public APIs are reached through the Nginx reverse proxy on port 3000. Exact routes and request/response contracts are defined in each service's source code and in the API documentation under `docs/api-contracts/`.
+All public APIs are reached through the Nginx reverse proxy on port 3000. Exact routes and request/response contracts are defined in each service's source code.
 
 Every service has a `/health` endpoint:
 
@@ -524,7 +524,7 @@ Services should access their own data through their own service logic rather tha
 
 ## 16. Project Files and Repository Structure
 
-The repository is organized by service and supporting documentation. The exact structure may evolve as implementation progresses.
+The repository is organized by service.
 
 ```text
 Automated-E-Commerce-Platform/
@@ -546,21 +546,11 @@ Automated-E-Commerce-Platform/
 │   ├── e2e/smoke.test.js     # end-to-end test against the running stack
 │   ├── run-unit-tests.js     # runs every service's unit tests
 │   └── write-ci-env.js       # throwaway secrets for the CI run
-├── docs/                     # architecture, API contracts, proposal
 ├── package.json              # npm run test:unit / test:e2e
 └── README.md
 ```
 
 Each service folder contains `server.js`, `metrics.js`, `migrate.js` with `migrations/`, `test/`, `Dockerfile`, `.dockerignore`, `package.json` with `package-lock.json` (images are built with `npm ci`), and `.env.example`.
-
-### Architecture Documentation
-
-- [Architecture overview](docs/architecture/overview.md)
-- [Service responsibilities](docs/architecture/services-responsibilities.md)
-- [Database design](docs/architecture/database-design.md)
-- [Checkout workflow](docs/architecture/checkout-workflow.md)
-- [Architecture decisions](docs/architecture/decisions.md)
-- [API contracts](docs/api-contracts/)
 
 ## 17. CI/CD with Jenkins
 
