@@ -561,7 +561,6 @@ Each service folder contains `server.js`, `metrics.js`, `migrate.js` with `migra
 - [Checkout workflow](docs/architecture/checkout-workflow.md)
 - [Architecture decisions](docs/architecture/decisions.md)
 - [API contracts](docs/api-contracts/)
-- [Implementation roadmap](docs/implementation-roadmap.md)
 
 ## 17. CI/CD with Jenkins
 

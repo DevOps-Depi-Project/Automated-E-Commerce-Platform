@@ -55,4 +55,4 @@ Checkout uses a user-scoped `Idempotency-Key`. If a request is retried while its
 
 Use synchronous REST calls and PostgreSQL transactions within the owning service. Mock Payment returns a configurable success or failure and does not collect/store card data. Redis and RabbitMQ are unnecessary for a single-instance classroom demo: PostgreSQL and direct HTTP are enough to demonstrate persistence and service communication. They may be future options for caching or asynchronous messaging if the project later needs those capabilities. Prometheus/Grafana are optional after the core flow works.
 
-See [service responsibilities](services-responsibilities.md), [database design](database-design.md), [checkout workflow](checkout-workflow.md), [decisions](decisions.md), [API contracts](../api-contracts/), and the [roadmap](../implementation-roadmap.md).
+See [service responsibilities](services-responsibilities.md), [database design](database-design.md), [checkout workflow](checkout-workflow.md), [decisions](decisions.md), and [API contracts](../api-contracts/).
