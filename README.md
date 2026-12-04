@@ -215,6 +215,5 @@ npm run test:e2e       # against the running stack
 
 **Possible next steps:** HTTPS with a domain, alert delivery by e-mail or chat, monitoring on AWS, a hosted Jenkins with webhooks, and high availability.
 
-## More Detail
-
-[DEPLOYMENT.md](DEPLOYMENT.md): checkout and search behaviour, admin dashboard, metrics and alerts, testing, Jenkins setup, AWS preparation, load balancer and database, and Kubernetes.
+## Drive Link
+https://drive.google.com/drive/folders/1Iu6AzPXzH_ljZ7at2aqD36g7uR-jUX_Y
