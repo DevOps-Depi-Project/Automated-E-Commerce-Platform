@@ -1,21 +1,84 @@
 # Automated E-Commerce Deployment Platform
 
-A DevOps platform around a containerized e-commerce application: every change is tested, built, published, deployed to AWS and monitored automatically.
+## Project Name
 
-**DevOps graduation project** · Digital Egypt Pioneers Initiative (DEPI) · YAT Learning Centers · Instructor: **Ahmed Gamil**
+**Automated E-Commerce Deployment Platform**
+
+DevOps graduation project, Digital Egypt Pioneers Initiative (DEPI), YAT Learning Centers.
+
+## Project Idea
+
+A DevOps platform around a containerized e-commerce application: every change is tested, built, published, deployed to AWS and monitored automatically.
 
 > All course requirements are implemented and tested. AWS resources are created for a session and destroyed afterwards to control cost, so no public site is permanently online. Payment is simulated; no real card payments are processed.
 
-## Team and Work Split
+## Instructor
 
-| # | Team member | Area | Main files |
-|---:|---|---|---|
-| 1 | Mosab Mohamed Sayed Ahmed | Architecture, Git, Docker and Compose, Nginx | `docker-compose.yml`, `*/Dockerfile`, `frontend/` |
-| 2 | Ahmed Hossam Mohamed Zaki | CI/CD with Jenkins, testing, Docker Hub | `Jenkinsfile`, `tests/` |
-| 3 | Fares Ahmed Fathy Ahmed | Terraform and AWS infrastructure | `terraform/` |
-| 4 | Mohamed Ahmed Mahdy Abdelaziz | Ansible, deployment and rollback | `ansible/` |
-| 5 | Mohammed Omar Abdelwahab Hamdallah | Kubernetes and autoscaling | `kubernetes/`, `ansible/k3s.yml` |
-| 6 | Abdulrahman Mustafa Hamed Mustafa | Prometheus, Grafana, results | `monitoring/` |
+**Ahmed Gamil**
+
+## Team Members
+
+| # | Name |
+|---:|---|
+| 1 | Mosab Mohamed Sayed Ahmed |
+| 2 | Ahmed Hossam Mohamed Zaki |
+| 3 | Fares Ahmed Fathy Ahmed |
+| 4 | Mohamed Ahmed Mahdy Abdelaziz |
+| 5 | Mohammed Omar Abdelwahab Hamdallah |
+| 6 | Abdulrahman Mustafa Hamed Mustafa |
+
+## Roles and Responsibilities
+
+| Team member | Responsibilities | Main files |
+|---|---|---|
+| Mosab Mohamed Sayed Ahmed | Architecture, Git, Docker and Compose, Nginx | `docker-compose.yml`, `*/Dockerfile`, `frontend/` |
+| Ahmed Hossam Mohamed Zaki | CI/CD with Jenkins, testing, Docker Hub | `Jenkinsfile`, `tests/` |
+| Fares Ahmed Fathy Ahmed | Terraform and AWS infrastructure | `terraform/` |
+| Mohamed Ahmed Mahdy Abdelaziz | Ansible, deployment and rollback | `ansible/` |
+| Mohammed Omar Abdelwahab Hamdallah | Kubernetes and autoscaling | `kubernetes/`, `ansible/k3s.yml` |
+| Abdulrahman Mustafa Hamed Mustafa | Prometheus, Grafana, results | `monitoring/` |
+
+## Work Plan
+
+| Phase | Work | Status |
+|---|---|---|
+| 1. Planning and design | Requirements, architecture, repository | Done |
+| 2. Application and containerization | Services, Dockerfiles, Docker Compose | Done |
+| 3. CI/CD pipeline | Jenkins, automated tests, Docker Hub | Done |
+| 4. Kubernetes deployment | Manifests, probes, autoscaling, rolling updates | Done |
+| 5. Infrastructure provisioning | Terraform on AWS, Ansible | Done |
+| 6. Monitoring and reliability | Prometheus, Grafana, alerts, rollback | Done |
+| 7. Testing and documentation | Load test, documentation, final demonstration | Demonstration pending |
+
+## KPIs
+
+Project targets and what was observed during testing.
+
+| KPI | Target | Observed |
+|---|---|---|
+| Successful automated deployments | ≥ 95% | Not measured over enough runs |
+| Availability during testing | ≥ 99% | Load test: 0% of 144,542 requests failed; update and rollback: 172 of 172 succeeded |
+| CI/CD execution time | < 10 min | About 4 min to publish, 6 min including the AWS deploy |
+| Recovery Time Objective | < 5 min | Not measured |
+| Rollback time | < 2 min | Rollback tested; duration not recorded |
+| Health monitoring | All critical services | All seven Node.js services (not PostgreSQL or Nginx) |
+| Autoscaling | On threshold | Search and product 1 → 4 pods, frontend 2 → 4 |
+| Infrastructure reproducibility | From Terraform | 29 resources created and destroyed from code |
+| Deployment automation | No routine manual steps | Merging into `main` publishes, and deploys while a server exists |
+
+## Project Files
+
+```text
+frontend/, *-service/   application (eight services)
+docker-compose.yml      local stack; profile "monitoring" adds Prometheus and Grafana
+Jenkinsfile             CI/CD pipeline
+tests/                  unit test runner and end-to-end test
+terraform/              AWS infrastructure
+ansible/                server setup, deployment and rollback
+kubernetes/             manifests, autoscaling and load test
+monitoring/             Prometheus config, alerts and Grafana dashboard
+DEPLOYMENT.md           detailed setup and operations guide
+```
 
 ## How It Works
 
@@ -129,19 +192,6 @@ npm run test:unit      # every service, no database needed
 npm run test:e2e       # against the running stack
 ```
 
-## Repository Structure
-
-```text
-frontend/, *-service/   application (eight services)
-docker-compose.yml      local stack; profile "monitoring" adds Prometheus and Grafana
-Jenkinsfile             CI/CD pipeline
-tests/                  unit test runner and end-to-end test
-terraform/              AWS infrastructure
-ansible/                server setup, deployment and rollback
-kubernetes/             manifests, autoscaling and load test
-monitoring/             Prometheus config, alerts and Grafana dashboard
-```
-
 ## Course Requirements
 
 | Deliverable | How it is met |
@@ -156,30 +206,6 @@ monitoring/             Prometheus config, alerts and Grafana dashboard
 | 7. Terraform for EC2, RDS, S3, ELB | VPC and EC2, S3 state, optional ELB and RDS, [tested on AWS](DEPLOYMENT.md#load-balancer-elb-and-managed-database-rds) |
 | 8. Automated rollback | Ansible (Compose and k3s), `kubectl rollout undo` |
 | 9. Git repository | This repository |
-
-## Results
-
-| KPI | Target | Observed |
-|---|---|---|
-| Successful automated deployments | ≥ 95% | Not measured over enough runs |
-| Availability during testing | ≥ 99% | Load test: 0% of 144,542 requests failed; update and rollback: 172 of 172 succeeded |
-| CI/CD execution time | < 10 min | About 4 min to publish, 6 min including the AWS deploy |
-| Recovery Time Objective | < 5 min | Not measured |
-| Rollback time | < 2 min | Rollback tested; duration not recorded |
-| Health monitoring | All critical services | All seven Node.js services (not PostgreSQL or Nginx) |
-| Autoscaling | On threshold | Search and product 1 → 4 pods, frontend 2 → 4 |
-| Infrastructure reproducibility | From Terraform | 29 resources created and destroyed from code |
-| Deployment automation | No routine manual steps | Merging into `main` publishes, and deploys while a server exists |
-
-## Work Plan
-
-1. Planning and design
-2. Application and containerization
-3. CI/CD pipeline
-4. Kubernetes deployment
-5. Infrastructure provisioning
-6. Monitoring and reliability
-7. Testing and documentation
 
 ## Security and Limitations
 
